@@ -1,0 +1,299 @@
+--==================================================
+-- Teleport Hub
+-- 目标传送 + 坐标传送 + 角色设置
+--==================================================
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local player = Players.LocalPlayer
+
+--==================================================
+-- 加载 KernelUI
+--==================================================
+
+local success, KernelUI = pcall(function()
+    return loadstring(game:HttpGet(
+        "https://raw.githubusercontent.com/Gustavolp08/KernelUI/main/KernelUI.lua"
+    ))()
+end)
+
+if not success or not KernelUI then
+    warn("KernelUI 加载失败")
+    return
+end
+
+--==================================================
+-- 创建主窗口
+--==================================================
+
+local Window = KernelUI:CreateWindow({
+    Title = "Teleport Hub",
+    SubTitle = "Target & Coordinates",
+    Theme = "Dark+",
+    ToggleKey = Enum.KeyCode.RightShift,
+    Rainbow = true,
+})
+
+--==================================================
+-- 通知函数
+--==================================================
+
+local function Notify(title, content, kind)
+    KernelUI:Notify({
+        Title = title,
+        Content = content,
+        Type = kind or "Info",
+        Duration = 4
+    })
+end
+
+--==================================================
+-- 生物滑动开关传送
+-- 开启：随机传送到目标头顶70格
+-- 关闭：返回开启前保存的位置
+--==================================================
+
+local TargetReturnCFrames = {}
+
+local function SetTargetTeleport(targetName, enabled)
+    local character = player.Character
+
+    if not character then
+        Notify("传送失败", "角色不存在", "Error")
+        return
+    end
+
+    if enabled then
+        -- 防止重复开启时覆盖最初保存的位置
+        if TargetReturnCFrames[targetName] then
+            return
+        end
+
+        local targets = {}
+
+        for _, obj in ipairs(Workspace:GetDescendants()) do
+            if obj.Name == targetName then
+                if obj:IsA("Model") or obj:IsA("BasePart") then
+                    table.insert(targets, obj)
+                end
+            end
+        end
+
+        if #targets == 0 then
+            Notify("传送失败", "未找到：" .. targetName, "Warning")
+            return
+        end
+
+        local target = targets[math.random(1, #targets)]
+
+        local result, err = pcall(function()
+            local targetCFrame
+
+            if target:IsA("Model") then
+                targetCFrame = target:GetPivot()
+            else
+                targetCFrame = target.CFrame
+            end
+
+            -- 先保存角色开启开关前的位置
+            TargetReturnCFrames[targetName] = character:GetPivot()
+
+            -- 传送到生物头顶70格
+            character:PivotTo(
+                targetCFrame + Vector3.new(0, 70, 0)
+            )
+        end)
+
+        if result then
+            Notify(
+                "传送成功",
+                targetName .. " | 已传送至随机目标头顶70格",
+                "Success"
+            )
+        else
+            TargetReturnCFrames[targetName] = nil
+            Notify("传送失败", tostring(err), "Error")
+            warn(err)
+        end
+    else
+        -- 关闭开关：返回开启前保存的位置
+        local returnCFrame = TargetReturnCFrames[targetName]
+
+        if not returnCFrame then
+            return
+        end
+
+        local result, err = pcall(function()
+            local currentCharacter = player.Character
+            if not currentCharacter then
+                error("角色不存在")
+            end
+
+            currentCharacter:PivotTo(returnCFrame)
+        end)
+
+        TargetReturnCFrames[targetName] = nil
+
+        if result then
+            Notify("已返回原位", targetName .. "：已返回开启前的位置", "Success")
+        else
+            Notify("返回失败", tostring(err), "Error")
+            warn(err)
+        end
+    end
+end
+
+--==================================================
+-- 坐标传送
+--==================================================
+
+local function TeleportToPosition(name, x, y, z)
+    local character = player.Character
+
+    if not character then
+        Notify("传送失败", "角色不存在", "Error")
+        return
+    end
+
+    local result, err = pcall(function()
+        character:PivotTo(
+            CFrame.new(x, y + 5, z)
+        )
+    end)
+
+    if result then
+        Notify(
+            "坐标传送成功",
+            name .. "\nX: " .. x ..
+            " Y: " .. y ..
+            " Z: " .. z,
+            "Success"
+        )
+    else
+        Notify("传送失败", tostring(err), "Error")
+        warn(err)
+    end
+end
+
+--==================================================
+-- 页面一：目标传送
+--==================================================
+
+local TargetTab = Window:AddTab("目标传送")
+local TargetSection = TargetTab:AddSection("随机目标传送")
+
+TargetSection:AddToggle({
+    Name = "Flarkling_Pursue",
+    Default = false,
+    Callback = function(value)
+        SetTargetTeleport("Flarkling_Pursue", value)
+    end
+})
+
+TargetSection:AddToggle({
+    Name = "AxeDarkling",
+    Default = false,
+    Callback = function(value)
+        SetTargetTeleport("AxeDarkling", value)
+    end
+})
+
+TargetSection:AddToggle({
+    Name = "AxeLightDarkling",
+    Default = false,
+    Callback = function(value)
+        SetTargetTeleport("AxeLightDarkling", value)
+    end
+})
+
+--==================================================
+-- 页面二：坐标传送
+--==================================================
+
+local CoordinateTab = Window:AddTab("坐标传送")
+local CoordinateSection =
+    CoordinateTab:AddSection("地点传送")
+
+local Locations = {
+    {"矿井入口", 853.36, 1.13, -613.38},
+    {"像木商店", 257.82, 33.42, -508.65},
+    {"出售中心", -15.32, 35.98, -72.42},
+    {"萌芽商店", 1216.62, 7.45, 413.20},
+    {"废品回收中心", 1201.64, 25.92, 1049.07},
+    {"钓鱼商店", 354.52, 2.10, 1564.26},
+    {"高尔夫球岛", 2904.00, -11.61, -14.69},
+    {"开花商店", 1623.96, 336.31, -1153.13},
+    {"星星岛武器升级点", 4721.79, 269.32, -3497.23},
+    {"骷髅王入口", 3172.89, 107.78, -7532.68},
+    {"酸性之地", 4286.35, 288.79, -5812.66},
+    {"灯塔", -4.75, 61.30, -3325.70},
+    {"激进木屋", -1950.82, 23.81, -2080.56},
+    {"阿伦的自动物流公司", -1557.19, 309.52, -1642.48},
+    {"河洞入口", -1784.97, 199.32, -43.38},
+    {"河流商店", -2932.43, 172.31, 500.60},
+    {"缆车A", -4262.47, 899.88, -754.95},
+    {"缆车B", -8018.78, 870.58, -2512.48},
+    {"天文台", -7161.47, 1803.82, -3104.28},
+    {"研究所", -8040.11, 97.25, 2782.86},
+    {"冰仙人掌", -4216.47, 693.70, 6838.19},
+    {"道格的挖掘", -3769.09, 300.43, 6358.02},
+    {"冰仙人掌雪山入口", -2789.33, 301.65, 6384.19},
+    {"爆炸矿石山洞", -1221.70, -502.94, 6927.15},
+    {"蘑菇洞", -3195.57, -404.17, 5876.97},
+    {"光明商店", -288.69, 52.96, 7111.26},
+    {"二元洞穴激活入口处", 346.82, 277.16, 8731.62},
+    {"二元洞穴入口", 840.50, 69.63, 9008.65},
+    {"日落日出入口", -4.73, -129.96, 8879.09},
+    {"日出花朵生成处", 735.73, -331.88, 9032.51},
+    {"日落花朵生成处", 792.14, -346.05, 8693.08},
+    {"经典岛屿", -5008.42, 63.33, 9059.78},
+    {"蘑菇商店", -2041.46, -386.11, 7021.65},
+    {"海盗船", 2118.43, -23.15, -1256.24},
+    {"灰烬洞穴", -6.01, -271.70, -687.44},
+    {"岩浆洞穴", -860.06, -374.71, -463.05},
+    {"岩浆商店", -1983.74, -209.58, 472.33},
+    {"岩浆洞穴虚空入口", -2470.96, -708.85, -115.51},
+    {"虚空树", 1701.59, -1808.25, 1435.26},
+    {"彩虹木云朵", -483.26, 5418.11, -99.00},
+}
+
+-- 自动创建地点按钮
+for _, location in ipairs(Locations) do
+    local name = location[1]
+    local x = location[2]
+    local y = location[3]
+    local z = location[4]
+
+    CoordinateSection:AddButton({
+        Name = name,
+        Callback = function()
+            TeleportToPosition(name, x, y, z)
+        end
+    })
+end
+
+--==================================================
+-- 页面三：角色设置
+--==================================================
+
+local CharacterTab = Window:AddTab("角色设置")
+
+--==================================================
+-- 设置页面
+--==================================================
+
+Window:AddSettingsTab()
+
+--==================================================
+-- 启动通知
+--==================================================
+
+Notify(
+    "Teleport Hub",
+    "3个生物开关和39个坐标地点已加载",
+    "Success"
+)
+
+print("Teleport Hub 已加载")
+print("坐标地点数量：" .. #Locations)
